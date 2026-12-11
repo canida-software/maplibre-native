@@ -18,6 +18,13 @@ add_node_module(
         47
         48
         51
+        # The fork publishes Node 20, 22 and 24 alone (scripts/publish.sh). The others are left out, since nan 2.25.0
+        # does not compile against the headers of Node 27.
+        120
+        131
+        141
+        147
+        153
 )
 
 if(WIN32)
