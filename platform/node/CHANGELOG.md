@@ -1,10 +1,15 @@
 ## main
 ### ✨ Features and improvements
-- Read `roll` and `fov` in `render`'s options, passed to the camera as `CameraOptions::roll` and `CameraOptions::fov`
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes
 - _...Add new stuff here..._
+
+## 6.4.1-mapmotion.1
+A build of 6.4.1 by canida-software, released on this fork's GitHub releases alone and not on npm.
+
+### ✨ Features and improvements
+- Read `roll` and `fov` in `render`'s options, passed to the camera as `CameraOptions::roll` and `CameraOptions::fov`
 
 ## 6.4.1
 ### 🐞 Bug fixes

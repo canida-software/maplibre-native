@@ -1,17 +1,17 @@
 name: node-release
 
+# The fork's release of the Node binding: binaries for the platforms below on a GitHub release of this repository,
+# under the version in platform/node/package.json, and the package itself as a tarball beside them. Nothing goes to npm.
+
 permissions:
-  id-token: write  # Required for trusted publishing
   contents: write
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
-  release-check:
-    name: Check if version is published
+  release:
+    name: Create the draft release
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -21,27 +21,22 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Use Node.js from nvmrc
-        uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v4
-        with:
-          node-version-file: 'platform/node/.nvmrc'
-
-      - name: Check if version is published
-        id: check
+      - name: Create the draft release
+        id: create
         working-directory: platform/node
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          packageName="$( node -e "console.log(require('./package.json').name)" )"
-          currentVersion="$( node -e "console.log(require('./package.json').version)" )"
-          isPublished="$( npm view "$packageName" versions --json | jq -c --arg cv "$currentVersion" 'any(. == $cv)' )"
-          echo "published=$isPublished" >> "$GITHUB_OUTPUT"
-          echo "currentVersion: $currentVersion"
-          echo "isPublished: $isPublished"
+          version="$( node -e "console.log(require('./package.json').version)" )"
+          tag="node-v$version"
+          awk -v ver="## $version" 'BEGIN{p=0} $0==ver{p=1; next} /^## / && p==1{exit} p==1{print}' CHANGELOG.md > notes.md
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
     outputs:
-      published: ${{ steps.check.outputs.published }}
+      tag: ${{ steps.create.outputs.tag }}
 
   publish_binaries:
-    needs: release-check
-    if: ${{ needs.release-check.outputs.published == 'false' }}
+    needs: release
     runs-on: ${{ matrix.runs-on }}
     permissions:
       contents: write
@@ -51,17 +46,8 @@ jobs:
         include:
           - runs-on: ubuntu-24.04
             arch: x86_64
-          - runs-on: ubuntu-24.04-arm
-            arch: arm64
-          - runs-on: macos-15-intel
-            arch: x86_64
           - runs-on: macos-15
             arch: arm64
-          - runs-on: windows-2022
-            arch: x86_64
-          - runs-on: windows-11-arm
-            arch: arm64
-    continue-on-error: true
     env:
       BUILDTYPE: "Release"
 
@@ -246,9 +232,9 @@ jobs:
         run: |
           ./scripts/publish.sh --target_arch=arm64
 
-  publish_npm:
+  publish_release:
     runs-on: ubuntu-latest
-    needs: publish_binaries
+    needs: [release, publish_binaries]
     defaults:
       run:
         shell: bash
@@ -262,56 +248,13 @@ jobs:
         uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v4
         with:
           node-version-file: 'platform/node/.nvmrc'
-          registry-url: 'https://registry.npmjs.org'
 
-      - name: Get version
-        id: package-version
-        uses: martinbeentjes/npm-get-version-action@3cf273023a0dda27efcd3164bdfb51908dd46a5b # v1.3.1
-        with:
-          path: platform/node
-
-      - name: npm ci
+      - name: Attach the package and publish the release
         working-directory: platform/node
-        run: npm ci --ignore-scripts
-
-      - name: Prepare release
-        id: prepare_release
-        working-directory: platform/node
-        run: |
-          RELEASE_TYPE="$(node -e "console.log(require('semver').prerelease('${{ steps.package-version.outputs.current-version }}') ? 'prerelease' : 'regular')")"
-          if [[ $RELEASE_TYPE == 'regular' ]]; then
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "prerelease=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Extract changelog for version
-        working-directory: platform/node
-        run: |
-          awk -v ver="## ${{ steps.package-version.outputs.current-version }}" 'BEGIN{p=0} $0==ver{p=1; next} /^## / && p==1{exit} p==1{print}' CHANGELOG.md > changelog_for_version.md
-          cat changelog_for_version.md
-
-      - name: Update Release Notes
-        id: update_release_notes
-        uses: ncipollo/release-action@b7eabc95ff50cbeeedec83973935c8f306dfcd0b # v1.20.0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag: node-v${{ steps.package-version.outputs.current-version }}
-          name: node-v${{ steps.package-version.outputs.current-version }}
-          bodyFile: platform/node/changelog_for_version.md
-          allowUpdates: true
-          draft: true
-          prerelease: ${{ steps.prepare_release.outputs.prerelease }}
-
-      - name: Publish to NPM (release)
-        if: ${{ steps.prepare_release.outputs.prerelease == 'false' }}
-        working-directory: platform/node
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release.outputs.tag }}
         run: |
-          npm publish --access public
-
-      - name: Publish to NPM (prerelease)
-        if: ${{ steps.prepare_release.outputs.prerelease == 'true' }}
-        working-directory: platform/node
-        run: |
-          npm publish --tag next --access public
+          npm pack
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" ./*.tgz
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
