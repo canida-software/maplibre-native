@@ -46,6 +46,8 @@ jobs:
         include:
           - runs-on: ubuntu-24.04
             arch: x86_64
+          - runs-on: ubuntu-24.04-arm
+            arch: arm64
           - runs-on: macos-15
             arch: arm64
     env:
@@ -232,9 +234,11 @@ jobs:
         run: |
           ./scripts/publish.sh --target_arch=arm64
 
+  # A platform GitHub has no runner for is left out, and its binary can be added to the release by running its job again.
   publish_release:
     runs-on: ubuntu-latest
     needs: [release, publish_binaries]
+    if: ${{ always() && needs.release.result == 'success' }}
     defaults:
       run:
         shell: bash
