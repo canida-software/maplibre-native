@@ -1,5 +1,6 @@
 ## main
 ### ✨ Features and improvements
+- Read `roll` and `fov` in `render`'s options, passed to the camera as `CameraOptions::roll` and `CameraOptions::fov`
 - _...Add new stuff here..._
 
 ### 🐞 Bug fixes

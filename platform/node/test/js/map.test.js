@@ -727,6 +727,76 @@ test('Map', function(t) {
                 t.end();
             });
         });
+
+        var triangle = {
+            "version": 8,
+            "sources": {
+                "geojson": {
+                    "type": "geojson",
+                    "data": {
+                        "type": "Polygon",
+                        "coordinates": [[[0, 0], [20, 0], [0, 10], [0, 0]]]
+                    }
+                }
+            },
+            "layers": [
+                {
+                    "id": "background",
+                    "type": "background",
+                    "paint": {
+                        "background-color": "white"
+                    }
+                },
+                {
+                    "id": "triangle",
+                    "type": "fill",
+                    "source": "geojson",
+                    "paint": {
+                        "fill-color": "red"
+                    }
+                }
+            ]
+        };
+
+        function renderTriangle(renderOptions, callback) {
+            var map = new mbgl.Map(options);
+            map.load(triangle);
+            map.render(Object.assign({ width: 256, height: 256, zoom: 2 }, renderOptions), function(err, pixels) {
+                map.release();
+                callback(err, pixels);
+            });
+        }
+
+        function differingPixels(t, first, second, callback) {
+            var pixelmatch = require('pixelmatch');
+            renderTriangle(first, function(err, a) {
+                t.error(err);
+                renderTriangle(second, function(err, b) {
+                    t.error(err);
+                    callback(pixelmatch(a, b, undefined, 256, 256, { threshold: 0.13 }));
+                });
+            });
+        }
+
+        t.test('rolls the camera about its line of sight', function(t) {
+            differingPixels(t, { roll: 30 }, { bearing: 30 }, function(numPixels) {
+                t.equal(numPixels, 0, 'a roll without pitch turns the map as a bearing does');
+                differingPixels(t, { roll: 30, pitch: 50 }, { bearing: 30, pitch: 50 }, function(numPixels) {
+                    t.ok(numPixels > 0, 'a roll with pitch is not a bearing');
+                    t.end();
+                });
+            });
+        });
+
+        t.test('sets the vertical field of view', function(t) {
+            differingPixels(t, { fov: 60 }, {}, function(numPixels) {
+                t.equal(numPixels, 0, 'a field of view without pitch shows the same ground');
+                differingPixels(t, { fov: 60, pitch: 50 }, { pitch: 50 }, function(numPixels) {
+                    t.ok(numPixels > 0, 'a field of view with pitch changes the perspective');
+                    t.end();
+                });
+            });
+        });
     });
 
     t.test('request callback', function (t) {

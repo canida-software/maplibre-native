@@ -23,12 +23,14 @@
 
 #include <mbgl/map/map.hpp>
 #include <mbgl/map/map_observer.hpp>
+#include <mbgl/math/angles.hpp>
 #include <mbgl/storage/file_source_manager.hpp>
 #include <mbgl/storage/resource_options.hpp>
 #include <mbgl/style/image.hpp>
 #include <mbgl/style/light.hpp>
 #include <mbgl/style/style.hpp>
 #include <mbgl/util/async_request.hpp>
+#include <mbgl/util/constants.hpp>
 #include <mbgl/util/exception.hpp>
 #include <mbgl/util/logging.hpp>
 #include <mbgl/util/premultiply.hpp>
@@ -40,6 +42,8 @@ struct NodeMap::RenderOptions {
     double bearing = 0;
     mbgl::style::Light light;
     double pitch = 0;
+    double roll = 0;
+    double fov = mbgl::util::rad2deg(mbgl::util::DEFAULT_FOV);
     double latitude = 0;
     double longitude = 0;
     mbgl::Size size = {512, 512};
@@ -331,6 +335,14 @@ NodeMap::RenderOptions NodeMap::ParseOptions(v8::Local<v8::Object> obj) {
         options.pitch = Nan::To<double>(Nan::Get(obj, Nan::New("pitch").ToLocalChecked()).ToLocalChecked()).ToChecked();
     }
 
+    if (Nan::Has(obj, Nan::New("roll").ToLocalChecked()).FromJust()) {
+        options.roll = Nan::To<double>(Nan::Get(obj, Nan::New("roll").ToLocalChecked()).ToLocalChecked()).ToChecked();
+    }
+
+    if (Nan::Has(obj, Nan::New("fov").ToLocalChecked()).FromJust()) {
+        options.fov = Nan::To<double>(Nan::Get(obj, Nan::New("fov").ToLocalChecked()).ToLocalChecked()).ToChecked();
+    }
+
     if (Nan::Has(obj, Nan::New("light").ToLocalChecked()).FromJust()) {
         auto lightObj = Nan::Get(obj, Nan::New("light").ToLocalChecked()).ToLocalChecked();
         mbgl::style::conversion::Error conversionError;
@@ -449,6 +461,9 @@ public:
  * @param {Array<number>} [options.center=[0,0]] longitude, latitude center
  * of the map
  * @param {number} [options.bearing=0] rotation
+ * @param {number} [options.pitch=0] tilt towards the horizon, in degrees
+ * @param {number} [options.roll=0] rotation about the camera's line of sight, in degrees
+ * @param {number} [options.fov=36.87] vertical field of view, in degrees
  * @param {Array<string>} [options.classes=[]] style classes
  * @param {Function} callback
  * @returns {undefined} calls callback
@@ -530,6 +545,8 @@ void NodeMap::startRender(const NodeMap::RenderOptions& options) {
     camera.zoom = options.zoom;
     camera.bearing = options.bearing;
     camera.pitch = options.pitch;
+    camera.roll = options.roll;
+    camera.fov = options.fov;
 
     auto projectionOptions =
         mbgl::ProjectionMode().withAxonometric(options.axonometric).withXSkew(options.xSkew).withYSkew(options.ySkew);

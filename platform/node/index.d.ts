@@ -102,6 +102,20 @@ declare module '@maplibre/maplibre-gl-native' {
     pitch?: number;
 
     /**
+     * Rotation of the camera about its line of sight, in degrees
+     *
+     * @default 0
+     */
+    roll?: number;
+
+    /**
+     * Vertical field of view of the camera, in degrees
+     *
+     * @default 36.87
+     */
+    fov?: number;
+
+    /**
      * @default []
      */
     classes?: string[];
